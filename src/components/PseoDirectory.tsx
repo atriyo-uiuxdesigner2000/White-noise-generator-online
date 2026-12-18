@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { MixCategory, PSEO_MIXES, PseoMixPage } from '../data/pseoMixes';
+import { PresetGroup, SEO_PRESETS, SeoPresetPage } from '../data/seoPresets';
 import { SoundChannelId, SOUND_CHANNELS } from '../audio/types';
 
 interface PseoDirectoryProps {
@@ -8,12 +8,10 @@ interface PseoDirectoryProps {
   onSelectMixPage: (slug: string) => void;
 }
 
-const CATEGORIES: ('All' | MixCategory)[] = [
-  'All',
-  'Deep Focus',
-  'Sleep',
-  'Relaxation',
-  'Masking',
+const FILTER_OPTIONS: { value: 'All' | PresetGroup; label: string }[] = [
+  { value: 'All', label: 'All' },
+  { value: 'By Use Case', label: 'Use Cases' },
+  { value: 'By Sound Mix', label: 'Sound Mixes' },
 ];
 
 const SHORT_SOUND_LABELS: Record<SoundChannelId, string> = {
@@ -27,8 +25,8 @@ const SHORT_SOUND_LABELS: Record<SoundChannelId, string> = {
   fireplace: 'Fireplace',
 };
 
-function formatSoundTags(mix: PseoMixPage): string {
-  const active = SOUND_CHANNELS.filter((ch) => mix.values[ch.id] > 0).map(
+function formatSoundTags(preset: SeoPresetPage): string {
+  const active = SOUND_CHANNELS.filter((ch) => preset.values[ch.id] > 0).map(
     (ch) => SHORT_SOUND_LABELS[ch.id],
   );
   if (active.length <= 3) {
@@ -41,15 +39,15 @@ export const PseoDirectory: React.FC<PseoDirectoryProps> = ({
   activeSlug,
   onSelectMixPage,
 }) => {
-  const [selectedCategory, setSelectedCategory] = useState<'All' | MixCategory>('All');
+  const [selectedGroup, setSelectedGroup] = useState<'All' | PresetGroup>('All');
 
   const filtered =
-    selectedCategory === 'All'
-      ? PSEO_MIXES
-      : PSEO_MIXES.filter((m) => m.category === selectedCategory);
+    selectedGroup === 'All'
+      ? SEO_PRESETS
+      : SEO_PRESETS.filter((preset) => preset.group === selectedGroup);
 
   return (
-    <section id="curated-mixes" aria-labelledby="curated-mixes-heading" className="space-y-6">
+    <section id="curated-mixes" aria-labelledby="curated-mixes-heading" className="space-y-5">
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
           <h2
@@ -59,28 +57,22 @@ export const PseoDirectory: React.FC<PseoDirectoryProps> = ({
             Curated Soundscapes by Goal
           </h2>
           <p className="mt-1.5 max-w-2xl text-sm text-[#475569] dark:text-[#94A3B8]">
-            Open any preset page to load its sound balance, reading tips, and shareable link.
+            Open any preset page to load its sound mix, listening tips, and FAQs.
           </p>
         </div>
 
         <div
           role="group"
-          aria-label="Filter soundscapes by goal"
+          aria-label="Filter soundscapes by category"
           className="inline-flex flex-wrap items-center gap-0.5 rounded-full border border-slate-300/90 bg-white p-1 shadow-xs dark:border-slate-700/80 dark:bg-[#1E293B]"
         >
-          {CATEGORIES.map((category) => {
-            const active = selectedCategory === category;
-            const shortLabel =
-              category === 'Deep Focus'
-                ? 'Focus'
-                : category === 'Relaxation'
-                  ? 'Relax'
-                  : category;
+          {FILTER_OPTIONS.map((option) => {
+            const active = selectedGroup === option.value;
             return (
               <button
-                key={category}
+                key={option.value}
                 type="button"
-                onClick={() => setSelectedCategory(category)}
+                onClick={() => setSelectedGroup(option.value)}
                 aria-pressed={active}
                 className={`inline-flex h-7 items-center justify-center rounded-full px-3 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 ${
                   active
@@ -88,7 +80,7 @@ export const PseoDirectory: React.FC<PseoDirectoryProps> = ({
                     : 'text-[#475569] hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
                 }`}
               >
-                {shortLabel}
+                {option.label}
               </button>
             );
           })}
@@ -96,15 +88,15 @@ export const PseoDirectory: React.FC<PseoDirectoryProps> = ({
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {filtered.map((mix) => {
-          const isCurrent = activeSlug === mix.slug;
+        {filtered.map((preset) => {
+          const isCurrent = activeSlug === preset.slug;
           return (
             <a
-              key={mix.slug}
-              href={`/mix/${mix.slug}`}
+              key={preset.slug}
+              href={`/mix/${preset.slug}`}
               onClick={(e) => {
                 e.preventDefault();
-                onSelectMixPage(mix.slug);
+                onSelectMixPage(preset.slug);
               }}
               className={`group flex flex-col justify-between rounded-xl border p-5 transition-colors ${
                 isCurrent
@@ -115,28 +107,28 @@ export const PseoDirectory: React.FC<PseoDirectoryProps> = ({
               <div>
                 <div className="flex items-center gap-2 text-xs font-medium text-[#475569] dark:text-[#94A3B8]">
                   <span className="font-semibold text-[#5B5CE6] dark:text-[#818CF8]">
-                    {mix.category}
+                    {preset.group}
                   </span>
-                  {mix.recommendedTimerMinutes > 0 && (
+                  {preset.recommendedTimerMinutes > 0 && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono-nums">{mix.recommendedTimerMinutes} min timer</span>
+                      <span className="font-mono-nums">{preset.recommendedTimerMinutes} min timer</span>
                     </>
                   )}
                 </div>
 
                 <h3 className="mt-2 font-display text-base font-semibold text-slate-900 dark:text-slate-100 group-hover:text-[#5B5CE6] dark:group-hover:text-[#818CF8] transition-colors">
-                  {mix.h1}
+                  {preset.linkLabel}
                 </h3>
 
                 <p className="mt-2 text-sm leading-relaxed text-[#475569] dark:text-slate-300">
-                  {mix.shortSummary}
+                  {preset.shortSummary}
                 </p>
               </div>
 
               <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-200 pt-3.5 text-xs dark:border-slate-700/70">
                 <span className="font-medium text-[#475569] dark:text-[#94A3B8]">
-                  {formatSoundTags(mix)}
+                  {formatSoundTags(preset)}
                 </span>
                 <span className="inline-flex items-center gap-1 font-semibold text-slate-800 group-hover:text-[#5B5CE6] dark:text-slate-200 dark:group-hover:text-[#818CF8] whitespace-nowrap shrink-0">
                   <span>{isCurrent ? 'Loaded' : 'Open Mix'}</span>

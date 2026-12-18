@@ -10,7 +10,7 @@ import {
   SOUND_CHANNELS,
   SoundChannelId,
 } from './audio/types';
-import { getMixBySlug, PseoMixPage } from './data/pseoMixes';
+import { GENERAL_FAQS, getPresetBySlug, SeoPresetPage } from './data/seoPresets';
 import { buildMixShareUrl, parseMixFromSearch } from './utils/urlMix';
 import { applyRouteSeoMetadata } from './utils/seo';
 import { TopBar } from './components/TopBar';
@@ -18,7 +18,8 @@ import { MasterTransport } from './components/MasterTransport';
 import { SoundChannelCard } from './components/SoundChannelCard';
 import { SavedMixesPanel } from './components/SavedMixesPanel';
 import { PseoDirectory } from './components/PseoDirectory';
-import { PseoDetailSection } from './components/PseoDetailSection';
+import { FaqAccordion, PseoDetailSection } from './components/PseoDetailSection';
+import { FooterDirectory } from './components/FooterDirectory';
 
 const STORAGE_SAVED_MIXES = 'calmdrift_saved_mixes_v1';
 const STORAGE_THEME = 'calmdrift_theme_v1';
@@ -69,20 +70,32 @@ function loadInitialTheme(): boolean {
 }
 
 export default function App() {
-  const [pathname, setPathname] = useState<string>(() => window.location.pathname);
+  const [pathname, setPathname] = useState<string>(() => {
+    const initialPath = window.location.pathname;
+    if (initialPath === '/' || initialPath === '') {
+      return '/';
+    }
+    const slug = extractSlugFromPath(initialPath);
+    if (slug && getPresetBySlug(slug)) {
+      return `/mix/${slug}`;
+    }
+    window.history.replaceState({}, '', '/');
+    return '/';
+  });
+
   const [isNightMode, setIsNightMode] = useState<boolean>(() => loadInitialTheme());
 
-  const activePseoMix: PseoMixPage | null = useMemo(() => {
+  const activePreset: SeoPresetPage | null = useMemo(() => {
     const slug = extractSlugFromPath(pathname);
-    return slug ? getMixBySlug(slug) ?? null : null;
+    return slug ? getPresetBySlug(slug) ?? null : null;
   }, [pathname]);
 
   const [mixValues, setMixValues] = useState<MixValues>(() => {
     const fromQuery = parseMixFromSearch(window.location.search);
     if (fromQuery) return fromQuery;
     const slug = extractSlugFromPath(window.location.pathname);
-    const pseo = slug ? getMixBySlug(slug) : undefined;
-    if (pseo) return { ...pseo.values };
+    const preset = slug ? getPresetBySlug(slug) : undefined;
+    if (preset) return { ...preset.values };
     return { ...INITIAL_WELCOME_MIX };
   });
 
@@ -95,19 +108,20 @@ export default function App() {
 
   const [sleepTimerMinutes, setSleepTimerMinutes] = useState<SleepTimerMinutes>(() => {
     const slug = extractSlugFromPath(window.location.pathname);
-    const pseo = slug ? getMixBySlug(slug) : undefined;
-    return pseo ? pseo.recommendedTimerMinutes : 0;
+    const preset = slug ? getPresetBySlug(slug) : undefined;
+    return preset ? preset.recommendedTimerMinutes : 0;
   });
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(() => {
     const slug = extractSlugFromPath(window.location.pathname);
-    const pseo = slug ? getMixBySlug(slug) : undefined;
-    return pseo && pseo.recommendedTimerMinutes > 0 ? pseo.recommendedTimerMinutes * 60 : null;
+    const preset = slug ? getPresetBySlug(slug) : undefined;
+    return preset && preset.recommendedTimerMinutes > 0
+      ? preset.recommendedTimerMinutes * 60
+      : null;
   });
 
   const [savedMixes, setSavedMixes] = useState<SavedMix[]>(() => loadSavedMixesFromStorage());
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
 
-  // Refs for clean Spacebar and timer access without stale closures
   const stateRef = useRef({
     isPlaying,
     mixValues,
@@ -138,10 +152,10 @@ export default function App() {
     }
   }, [isNightMode]);
 
-  // Sync SEO meta tags and JSON-LD on route change
+  // Sync dynamic SEO meta tags, canonical URL, and JSON-LD schema
   useEffect(() => {
-    applyRouteSeoMetadata(activePseoMix);
-  }, [activePseoMix]);
+    applyRouteSeoMetadata(activePreset);
+  }, [activePreset]);
 
   // Persist saved mixes
   useEffect(() => {
@@ -163,14 +177,18 @@ export default function App() {
   }, [masterVolume, isMasterMuted]);
 
   const handleTogglePlay = useCallback(async () => {
-    const { isPlaying: currentlyPlaying, mixValues: mv, mutedChannels: mc, masterVolume: vol, isMasterMuted: mm } =
-      stateRef.current;
+    const {
+      isPlaying: currentlyPlaying,
+      mixValues: mv,
+      mutedChannels: mc,
+      masterVolume: vol,
+      isMasterMuted: mm,
+    } = stateRef.current;
 
     if (currentlyPlaying) {
       ambientEngine.pause();
       setIsPlaying(false);
     } else {
-      // Ensure at least one channel is audible if user presses play on an empty mix
       const anyActive = SOUND_CHANNELS.some((ch) => mv[ch.id] > 0 && !mc[ch.id]);
       if (!anyActive) {
         const fallback = { ...INITIAL_WELCOME_MIX };
@@ -193,10 +211,7 @@ export default function App() {
       const target = e.target as HTMLElement | null;
       if (!target) return;
       const tag = target.tagName;
-      if (
-        tag === 'INPUT' &&
-        (target as HTMLInputElement).type !== 'range'
-      ) {
+      if (tag === 'INPUT' && (target as HTMLInputElement).type !== 'range') {
         return;
       }
       if (tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'A') {
@@ -244,24 +259,33 @@ export default function App() {
     return () => window.clearInterval(interval);
   }, [isPlaying, sleepTimerMinutes]);
 
-  // Browser back/forward navigation
+  // Browser back/forward navigation with fallback to '/'
   useEffect(() => {
     const handlePopState = () => {
       const nextPath = window.location.pathname;
-      setPathname(nextPath);
+      const slug = extractSlugFromPath(nextPath);
+      const preset = slug ? getPresetBySlug(slug) : undefined;
+
+      if (nextPath !== '/' && !preset) {
+        window.history.replaceState({}, '', '/');
+        setPathname('/');
+        return;
+      }
+
+      setPathname(preset ? `/mix/${preset.slug}` : '/');
+
       const fromQuery = parseMixFromSearch(window.location.search);
       if (fromQuery) {
         setMixValues(fromQuery);
         return;
       }
-      const slug = extractSlugFromPath(nextPath);
-      const pseo = slug ? getMixBySlug(slug) : undefined;
-      if (pseo) {
-        setMixValues({ ...pseo.values });
+
+      if (preset) {
+        setMixValues({ ...preset.values });
         setMutedChannels({ ...INITIAL_MUTED });
-        setSleepTimerMinutes(pseo.recommendedTimerMinutes);
+        setSleepTimerMinutes(preset.recommendedTimerMinutes);
         setRemainingSeconds(
-          pseo.recommendedTimerMinutes > 0 ? pseo.recommendedTimerMinutes * 60 : null,
+          preset.recommendedTimerMinutes > 0 ? preset.recommendedTimerMinutes * 60 : null,
         );
       }
     };
@@ -301,8 +325,8 @@ export default function App() {
   };
 
   const handleRestorePreset = () => {
-    if (!activePseoMix) return;
-    setMixValues({ ...activePseoMix.values });
+    if (!activePreset) return;
+    setMixValues({ ...activePreset.values });
     setMutedChannels({ ...INITIAL_MUTED });
   };
 
@@ -356,32 +380,23 @@ export default function App() {
     setSavedMixes((prev) => prev.filter((m) => m.id !== id));
   };
 
-  const handleSelectPseoPage = async (slug: string) => {
-    const mix = getMixBySlug(slug);
-    if (!mix) return;
+  const handleSelectPseoPage = (slug: string) => {
+    const preset = getPresetBySlug(slug);
+    if (!preset) return;
 
-    const targetPath = `/mix/${mix.slug}`;
+    const targetPath = `/mix/${preset.slug}`;
     window.history.pushState({}, '', targetPath);
     setPathname(targetPath);
-    setMixValues({ ...mix.values });
+    setMixValues({ ...preset.values });
     setMutedChannels({ ...INITIAL_MUTED });
     ambientEngine.setSleepFadeFactor(1.0);
 
-    setSleepTimerMinutes(mix.recommendedTimerMinutes);
+    setSleepTimerMinutes(preset.recommendedTimerMinutes);
     setRemainingSeconds(
-      mix.recommendedTimerMinutes > 0 ? mix.recommendedTimerMinutes * 60 : null,
+      preset.recommendedTimerMinutes > 0 ? preset.recommendedTimerMinutes * 60 : null,
     );
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
-
-    if (!isPlaying) {
-      await ambientEngine.play(
-        mix.values,
-        INITIAL_MUTED,
-        isMasterMuted ? 0 : masterVolume / 100,
-      );
-      setIsPlaying(true);
-    }
   };
 
   const handleNavigateHome = (hash?: string) => {
@@ -409,11 +424,11 @@ export default function App() {
     isPlaying && remainingSeconds !== null && remainingSeconds > 0 && remainingSeconds <= 30;
 
   const isPresetModified = useMemo(() => {
-    if (!activePseoMix) return false;
+    if (!activePreset) return false;
     return SOUND_CHANNELS.some(
-      (ch) => (mixValues[ch.id] ?? 0) !== (activePseoMix.values[ch.id] ?? 0),
+      (ch) => (mixValues[ch.id] ?? 0) !== (activePreset.values[ch.id] ?? 0),
     );
-  }, [activePseoMix, mixValues]);
+  }, [activePreset, mixValues]);
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-slate-900 transition-colors duration-200 dark:bg-[#0F172A] dark:text-slate-100">
@@ -426,7 +441,7 @@ export default function App() {
       <main className="mx-auto max-w-6xl space-y-5 px-4 py-4 sm:px-6 sm:py-5">
         {/* Hero / Contextual pSEO Page Header */}
         <section id="mixer" className="space-y-1.5">
-          {activePseoMix ? (
+          {activePreset ? (
             <>
               <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#475569] dark:text-[#94A3B8]">
                 <a
@@ -441,18 +456,18 @@ export default function App() {
                   <span>All Soundscapes</span>
                 </a>
                 <span aria-hidden="true">/</span>
-                <span>{activePseoMix.category}</span>
+                <span>{activePreset.group}</span>
                 <span aria-hidden="true">/</span>
                 <span className="text-slate-800 dark:text-slate-100">
-                  {activePseoMix.h1}
+                  {activePreset.linkLabel}
                 </span>
               </div>
 
               <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 [text-wrap:balance]">
-                {activePseoMix.h1}
+                {activePreset.h1}
               </h1>
-              <p className="max-w-2xl text-sm sm:text-[15px] leading-relaxed text-[#475569] dark:text-slate-300">
-                {activePseoMix.shortSummary}
+              <p className="max-w-3xl text-sm sm:text-[15px] leading-relaxed text-[#475569] dark:text-slate-300">
+                {activePreset.shortSummary}
               </p>
             </>
           ) : (
@@ -487,7 +502,7 @@ export default function App() {
           onSelectSleepTimer={handleSelectSleepTimer}
           onResetMix={handleResetMix}
           onRestorePreset={handleRestorePreset}
-          showRestorePreset={Boolean(activePseoMix && isPresetModified)}
+          showRestorePreset={Boolean(activePreset && isPresetModified)}
           onCopyLink={() => void handleCopyCurrentLink()}
           copiedLink={copiedLink}
           activeChannelsCount={activeChannelsCount}
@@ -510,12 +525,25 @@ export default function App() {
           </div>
         </section>
 
-        {/* Contextual pSEO Acoustic Breakdown & Tips when on /mix/:slug */}
-        {activePseoMix && (
+        {/*
+          AdSense-Safe Zone (Zero CLS):
+          Hidden by default ('hidden' = display: none). After Google AdSense approval,
+          replace 'hidden' with 'flex' and paste your responsive <ins className="adsbygoogle"> unit inside.
+          Reserved height prevents layout shift (min-h-[100px] mobile, sm:min-h-[90px] desktop).
+        */}
+        <aside
+          id="adsense-slot-below-mixer"
+          aria-label="Sponsored placement"
+          data-adsense-enable="Replace 'hidden' class with 'flex' and insert AdSense snippet after approval"
+          className="hidden min-h-[100px] sm:min-h-[90px] w-full items-center justify-center rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#1E293B]"
+        />
+
+        {/* Below-the-Fold Unique SEO Content Section (Niche Guide + Listening Tips + FAQs) */}
+        {activePreset && (
           <div className="pt-4">
             <PseoDetailSection
-              mix={activePseoMix}
-              onSelectMixPage={(slug) => void handleSelectPseoPage(slug)}
+              preset={activePreset}
+              onSelectPreset={handleSelectPseoPage}
             />
           </div>
         )}
@@ -535,12 +563,12 @@ export default function App() {
         {/* 12 Curated Programmatic SEO Landing Pages Directory */}
         <div className="pt-4">
           <PseoDirectory
-            activeSlug={activePseoMix?.slug ?? null}
-            onSelectMixPage={(slug) => void handleSelectPseoPage(slug)}
+            activeSlug={activePreset?.slug ?? null}
+            onSelectMixPage={handleSelectPseoPage}
           />
         </div>
 
-        {/* Lightweight Plain-English Overview */}
+        {/* Lightweight Plain-English Overview & General FAQs on Home */}
         <section
           id="acoustic-engine"
           aria-labelledby="acoustic-engine-heading"
@@ -577,15 +605,20 @@ export default function App() {
               </p>
             </div>
           </div>
+
+          {!activePreset && (
+            <div className="mt-6 rounded-xl border border-slate-300 bg-white px-6 py-5 dark:border-slate-700/80 dark:bg-[#1E293B]">
+              <FaqAccordion faqs={GENERAL_FAQS} noTopDivider />
+            </div>
+          )}
         </section>
       </main>
 
-      <footer className="mt-8 border-t border-slate-300/80 py-7 text-[13px] text-[#475569] dark:border-slate-800 dark:text-[#94A3B8]">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <p>CalmDrift · Free Browser Ambient Sound Mixer</p>
-          <p>Press Spacebar to play or pause · Share any mix via URL</p>
-        </div>
-      </footer>
+      <FooterDirectory
+        activeSlug={activePreset?.slug ?? null}
+        onSelectMixPage={handleSelectPseoPage}
+        onNavigateHome={() => handleNavigateHome()}
+      />
     </div>
   );
 }

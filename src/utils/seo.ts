@@ -1,9 +1,9 @@
-import { PseoMixPage } from '../data/pseoMixes';
+import { GENERAL_FAQS, SeoFaqItem, SeoPresetPage } from '../data/seoPresets';
 
 const DEFAULT_SEO = {
-  title: 'CalmDrift – Procedural Ambient Sound & White Noise Mixer',
+  title: 'Free White Noise & Rain Sound Mixer Online',
   description:
-    'Mix brown noise, pink noise, gentle rain, ocean waves, and cozy fireplace sounds generated live in your browser. Zero downloads, sleep timer, and night mode.',
+    'Blend rain, thunder, brown noise, pink noise, and cozy nature sounds live in your browser for sleep, focus, and studying. Free, offline-ready, with a gentle sleep timer.',
 };
 
 function upsertMetaTag(attribute: 'name' | 'property', key: string, content: string): void {
@@ -26,9 +26,23 @@ function upsertCanonical(url: string): void {
   link.setAttribute('href', url);
 }
 
-export function applyRouteSeoMetadata(activePseoMix: PseoMixPage | null): void {
-  const title = activePseoMix ? activePseoMix.seoTitle : DEFAULT_SEO.title;
-  const description = activePseoMix ? activePseoMix.metaDescription : DEFAULT_SEO.description;
+function buildFaqSchema(faqs: SeoFaqItem[]) {
+  return {
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((item) => ({
+      '@type': 'Question',
+      name: item.question,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: item.answer,
+      },
+    })),
+  };
+}
+
+export function applyRouteSeoMetadata(activePreset: SeoPresetPage | null): void {
+  const title = activePreset ? activePreset.seoTitle : DEFAULT_SEO.title;
+  const description = activePreset ? activePreset.metaDescription : DEFAULT_SEO.description;
   const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
 
   document.title = title;
@@ -42,35 +56,25 @@ export function applyRouteSeoMetadata(activePseoMix: PseoMixPage | null): void {
 
   const jsonLdEl = document.getElementById('calmdrift-jsonld');
   if (jsonLdEl) {
-    const schema = activePseoMix
-      ? {
-          '@context': 'https://schema.org',
-          '@type': 'WebApplication',
-          name: `${activePseoMix.h1} – CalmDrift`,
-          applicationCategory: 'HealthApplication',
-          operatingSystem: 'All',
-          url: canonicalUrl,
-          description: activePseoMix.metaDescription,
-          offers: {
-            '@type': 'Offer',
-            price: '0',
-            priceCurrency: 'USD',
-          },
-        }
-      : {
-          '@context': 'https://schema.org',
-          '@type': 'WebApplication',
-          name: 'CalmDrift',
-          applicationCategory: 'HealthApplication',
-          operatingSystem: 'All',
-          url: canonicalUrl,
-          description: DEFAULT_SEO.description,
-          offers: {
-            '@type': 'Offer',
-            price: '0',
-            priceCurrency: 'USD',
-          },
-        };
-    jsonLdEl.textContent = JSON.stringify(schema);
+    const appSchema = {
+      '@type': 'WebApplication',
+      name: activePreset ? activePreset.h1 : 'White Noise & Rain Sound Mixer',
+      applicationCategory: 'HealthApplication',
+      operatingSystem: 'All',
+      url: canonicalUrl,
+      description,
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+      },
+    };
+
+    const faqSchema = buildFaqSchema(activePreset ? activePreset.faqs : GENERAL_FAQS);
+
+    jsonLdEl.textContent = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [appSchema, faqSchema],
+    });
   }
 }
